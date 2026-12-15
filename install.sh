@@ -270,7 +270,10 @@ if [ "$claude_ok" = 0 ]; then
     info "   如果显示「API Usage Billing」，输入 /logout，再输入 /login 重新选订阅账号。"
     info "6) 确认无误后，按两次 Ctrl+C 退出，脚本会继续。"
     pause
-    (cd "$HOME/paseo-test" && claude </dev/tty) || true
+    # 用 bash <(curl ...) 运行时键盘输入本来就是终端，直接运行；
+    # 只有在 curl | bash 这种情况下才改接 /dev/tty（否则 Claude Code 在 Mac 上会报 kqueue 错误崩溃）
+    if [ -t 0 ]; then (cd "$HOME/paseo-test" && claude) || true
+    else (cd "$HOME/paseo-test" && claude </dev/tty) || true; fi
     OUT="$(cd "$HOME/paseo-test" && run_timeout 90 claude -p "只回复两个字母：ok" 2>&1)"
     if printf '%s' "$OUT" | grep -qi "ok"; then ok "登录成功，调用正常"; claude_ok=1; PROBLEMS=$((PROBLEMS-1))
     else bad "仍然失败：$(printf '%s' "$OUT" | head -2)"; info "请把这段输出截图给帮你安装的人。"; fi
@@ -334,7 +337,7 @@ if [ "$AUTO_START" = 1 ]; then
   fi
   echo
   pause
-  exec "${START_CMD[@]}" </dev/tty
+  if [ -t 0 ]; then exec "${START_CMD[@]}"; else exec "${START_CMD[@]}" </dev/tty; fi
 else
   echo; info "准备好后运行：caffeinate -dims paseo"
 fi
