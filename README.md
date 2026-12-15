@@ -133,6 +133,21 @@ Windows 版比 Mac 版多做几件事：
    - 跑偏了可以点停止，再给新的指示。
 6. **看结果**：让 agent 把结果总结出来，或者回到电脑上打开生成的文件。
 
+### 使用 GPT 模型（Codex）
+
+Paseo 里的 GPT 模型是通过 OpenAI 的 **Codex** 命令行工具调用的。需要 **ChatGPT Plus / Pro 等付费订阅**。
+
+安装脚本会询问"也要在手机上用 GPT 模型吗？"，回答 `y` 就会自动安装并引导登录。也可以手动：
+
+```bash
+npm install -g @openai/codex
+codex            # 选「Sign in with ChatGPT」，浏览器里授权后按 Ctrl+C 退出
+```
+
+装好后**重启 Paseo**，手机上选模型时就能看到 **Codex** 分组（GPT 系列模型）。
+
+> 注意：OpenAI 同样限制访问地区，电脑的代理/专线出口要在 OpenAI 支持的国家或地区。
+
 ### 接着电脑上的会话继续
 
 在终端里用 `claude` 做到一半要出门：

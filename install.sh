@@ -280,6 +280,32 @@ if [ "$claude_ok" = 0 ]; then
   fi
 fi
 
+# ---------- 5b. Codex（可选，用 GPT 模型） ----------
+step "可选：Codex（在 Paseo 里使用 GPT 模型）"
+CODEX_V=""
+command -v codex >/dev/null 2>&1 && CODEX_V="$(run_timeout 20 codex --version 2>/dev/null | head -1)"
+if [ -n "$CODEX_V" ]; then
+  ok "已安装：$CODEX_V"
+  info "如未登录，在终端运行 codex ，选「Sign in with ChatGPT」登录。"
+elif [ "$CHECK_ONLY" = 1 ]; then
+  info "没有安装 Codex（不影响使用 Claude，需要 GPT 模型时再装）"
+elif ask_yn "也要在手机上用 GPT 模型吗？（需要 ChatGPT Plus/Pro 等付费订阅）" n; then
+  if npm_g @openai/codex; then
+    ok "Codex 安装完成"
+    printf "\n  ${B}现在登录 ChatGPT 账号：${N}\n"
+    info "1) 马上会打开 Codex，选「Sign in with ChatGPT」。"
+    info "2) 浏览器里由账号本人登录并授权。"
+    info "3) 进入 Codex 主界面后，按 Ctrl+C 退出，脚本会继续。"
+    pause
+    if [ -t 0 ]; then (cd "$HOME/paseo-test" && codex) || true
+    else (cd "$HOME/paseo-test" && codex </dev/tty) || true; fi
+  else
+    bad "Codex 安装失败，可以之后手动运行：npm install -g @openai/codex"
+  fi
+else
+  info "跳过。以后需要时重新运行本脚本即可。"
+fi
+
 # ---------- 6. Paseo ----------
 step "6/7 安装 Paseo"
 if command -v paseo >/dev/null 2>&1; then

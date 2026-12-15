@@ -255,6 +255,23 @@ if (-not $claudeOk) {
   }
 }
 
+# ---------- 6b. Codex（可选，用 GPT 模型） ----------
+Step "可选：Codex（在 Paseo 里使用 GPT 模型）"
+if (Has 'codex') {
+  Ok "已安装 Codex"
+  Info "如未登录，在 PowerShell 运行 codex ，选「Sign in with ChatGPT」登录。"
+} elseif ($Check) {
+  Info "没有安装 Codex（不影响使用 Claude，需要 GPT 模型时再装）"
+} elseif (AskYN "也要在手机上用 GPT 模型吗？（需要 ChatGPT Plus/Pro 等付费订阅）" 'n') {
+  if (NpmInstall '@openai/codex') {
+    RefreshPath
+    Ok "Codex 安装完成"
+    Info "马上会打开 Codex：选「Sign in with ChatGPT」，浏览器里由账号本人授权；进入主界面后按 Ctrl+C 退出。"
+    Read-Host "  按回车继续" | Out-Null
+    Push-Location $testDir; try { & codex } catch {}; Pop-Location
+  } else { Bad "Codex 安装失败，可以之后手动运行：npm install -g @openai/codex" }
+} else { Info "跳过。以后需要时重新运行本脚本即可。" }
+
 # ---------- 7. Paseo ----------
 Step "7/8 安装 Paseo"
 if (Has 'paseo') {
