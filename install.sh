@@ -23,7 +23,7 @@ for arg in "$@"; do
     --mirror)   USE_MIRROR=1 ;;
     --no-start) AUTO_START=0 ;;
     -h|--help)  sed -n '2,15p' "$0" 2>/dev/null || true; exit 0 ;;
-    *) echo "未知参数：$arg（可用 --check / --mirror / --no-start）"; exit 1 ;;
+    *) echo "未知参数：${arg}（可用 --check / --mirror / --no-start）"; exit 1 ;;
   esac
 done
 
@@ -101,7 +101,7 @@ net_check() {  # net_check 名称 地址
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$2" 2>/dev/null)"
   if [ -n "$code" ] && [ "$code" != "000" ]; then
-    ok "$1 可以连上（HTTP $code，404 也算正常）"; return 0
+    ok "$1 可以连上（HTTP ${code}，404 也算正常）"; return 0
   else
     bad "$1 连不上：$2"; return 1
   fi

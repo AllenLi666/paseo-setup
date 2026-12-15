@@ -262,7 +262,7 @@ if (Has 'paseo') {
 
 # ---------- 8. 收尾 ----------
 Step "8/8 收尾"
-Ok "测试目录：$testDir（手机上先添加这个目录做测试）"
+Ok "测试目录：${testDir}（手机上先添加这个目录做测试）"
 
 $policy = Get-ExecutionPolicy -Scope CurrentUser
 if (-not $Check -and $policy -in 'Undefined', 'Restricted', 'AllSigned') {
