@@ -44,7 +44,7 @@ ask_yn() {  # ask_yn "问题" 默认(y/n)
   local q="$1" def="${2:-y}" ans hint="[Y/n]"
   [ "$def" = "n" ] && hint="[y/N]"
   if [ -r /dev/tty ]; then
-    read -r -p "  ? $q $hint " ans </dev/tty || ans=""
+    read -r -p "  ? $q $hint " ans </dev/tty 2>/dev/null || ans=""
   else
     ans=""
   fi
@@ -92,6 +92,30 @@ if [ "$node_ok" = 0 ]; then
   if [ "$node_ok" = 0 ]; then
     info "请先从 https://nodejs.org 下载 LTS 版安装，然后重新运行本脚本。"
     [ "$CHECK_ONLY" = 0 ] && exit 1
+  fi
+fi
+
+# npm 全局目录没有写权限（官方 .pkg 安装的 Node 常见）→ 改装到用户目录，不需要 sudo
+if [ "$node_ok" = 1 ]; then
+  NPM_PREFIX="$(npm config get prefix 2>/dev/null)"
+  NPM_LIB="${NPM_PREFIX}/lib/node_modules"
+  [ -d "$NPM_LIB" ] || NPM_LIB="$NPM_PREFIX"
+  if [ -n "$NPM_PREFIX" ] && [ ! -w "$NPM_LIB" ]; then
+    warn "npm 全局安装目录 ${NPM_PREFIX} 没有写权限（直接安装会报 EACCES）"
+    if [ "$CHECK_ONLY" = 1 ]; then
+      PROBLEMS=$((PROBLEMS+1))
+    else
+      USER_PREFIX="$HOME/.npm-global"
+      mkdir -p "$USER_PREFIX"
+      npm config set prefix "$USER_PREFIX"
+      PATH_LINE='export PATH="$HOME/.npm-global/bin:$PATH"'
+      for rc in "$HOME/.zshrc" "$HOME/.bash_profile"; do
+        touch "$rc"
+        grep -qF '.npm-global/bin' "$rc" || printf '\n# npm 全局命令（paseo-setup 添加）\n%s\n' "$PATH_LINE" >> "$rc"
+      done
+      export PATH="$USER_PREFIX/bin:$PATH"
+      ok "已改为安装到用户目录 ~/.npm-global（不需要 sudo），并加入了 PATH"
+    fi
   fi
 fi
 
