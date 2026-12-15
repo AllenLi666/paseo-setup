@@ -60,6 +60,22 @@ PROBLEMS=0
 NPM_REG=()
 [ "$USE_MIRROR" = 1 ] && NPM_REG=(--registry=https://registry.npmmirror.com)
 
+# 全局安装 npm 包。新版 npm 默认拦截包自带的安装脚本（install-scripts 警告），
+# 这里自动识别被拦的包，放行后重装一次，保证 Claude Code / Paseo 装完整。
+npm_g() {
+  local pkg="$1" out rc allow
+  out="$(npm install -g "$pkg" ${NPM_REG[@]+"${NPM_REG[@]}"} 2>&1)"; rc=$?
+  printf '%s\n' "$out" | grep -vE 'install-scripts' | tail -4
+  allow="$(printf '%s\n' "$out" | grep -E 'install-scripts' | sed -E 's/.*install-scripts +//; s/ \(.*//' \
+           | grep -E '@[0-9]' | sed -E 's/@[^@]*$//' | sort -u | paste -sd, -)"
+  if [ "$rc" = 0 ] && [ -n "$allow" ]; then
+    info "npm 拦下了安装脚本，放行这些包后重装：${allow}"
+    npm install -g "$pkg" --force --allow-scripts="$allow" ${NPM_REG[@]+"${NPM_REG[@]}"} 2>&1 | tail -3
+    rc=${PIPESTATUS[0]}
+  fi
+  return "$rc"
+}
+
 printf "${B}Paseo 一键安装${N}  —— 手机远程指挥 Mac 上的 AI 编程助手\n"
 [ "$CHECK_ONLY" = 1 ] && printf "${Y}（检查模式：只看不改）${N}\n"
 
@@ -142,13 +158,21 @@ warn "手机也要能连上：用手机浏览器打开 https://relay.paseo.sh �
 
 # ---------- 3. Claude Code ----------
 step "3/7 检查 Claude Code"
-if command -v claude >/dev/null 2>&1; then
-  ok "已安装：$(claude --version 2>/dev/null | head -1)"
+CV=""
+command -v claude >/dev/null 2>&1 && CV="$(run_timeout 20 claude --version 2>/dev/null | head -1)"
+if [ -n "$CV" ]; then
+  ok "已安装：$CV"
+elif command -v claude >/dev/null 2>&1; then
+  bad "Claude Code 装得不完整（运行 claude --version 没反应）"
+  PROBLEMS=$((PROBLEMS+1))
+  if [ "$CHECK_ONLY" = 0 ] && ask_yn "重新安装 Claude Code？" y; then
+    npm_g @anthropic-ai/claude-code && ok "Claude Code 重装完成" && PROBLEMS=$((PROBLEMS-1))
+  fi
 else
   bad "没有安装 Claude Code"
   PROBLEMS=$((PROBLEMS+1))
   if [ "$CHECK_ONLY" = 0 ] && ask_yn "现在安装 Claude Code？" y; then
-    npm install -g @anthropic-ai/claude-code ${NPM_REG[@]+"${NPM_REG[@]}"} \
+    npm_g @anthropic-ai/claude-code \
       && ok "Claude Code 安装完成" \
       || { bad "安装失败。若提示 EACCES 权限错误，请看 README「常见问题」"; exit 1; }
   fi
@@ -159,11 +183,36 @@ step "4/7 检查是否被改成了第三方中转地址"
 SETTINGS="$HOME/.claude/settings.json"
 relay_found=0
 is_official() { case "$1" in ""|https://api.anthropic.com|https://api.anthropic.com/) return 0 ;; *) return 1 ;; esac; }
+env_relay=0
 if ! is_official "${ANTHROPIC_BASE_URL:-}"; then
   bad "环境变量 ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL}"
-  info "它通常写在 ~/.zshrc 或 ~/.bash_profile 里，需要手动删掉那一行再重开终端。"
-  relay_found=1
+  env_relay=1
 fi
+# 启动配置文件里写死的中转变量
+RC_HITS=""
+for rc in "$HOME/.zshrc" "$HOME/.zprofile" "$HOME/.zshenv" "$HOME/.bash_profile" "$HOME/.bashrc" "$HOME/.profile"; do
+  [ -f "$rc" ] && grep -qE '^[[:space:]]*(export[[:space:]]+)?ANTHROPIC_(BASE_URL|AUTH_TOKEN|API_KEY)=' "$rc" && RC_HITS="$RC_HITS $rc"
+done
+if [ -n "$RC_HITS" ]; then
+  env_relay=1
+  bad "这些启动配置文件里写了中转变量：${RC_HITS}"
+fi
+if [ "$env_relay" = 1 ] && [ "$CHECK_ONLY" = 0 ]; then
+  if [ -n "$RC_HITS" ] && ask_yn "把这些文件里的 ANTHROPIC_ 中转变量注释掉（先备份）？" y; then
+    for rc in $RC_HITS; do
+      cp "$rc" "$rc.bak-$(date +%Y%m%d%H%M%S)"
+      sed -i '' -E 's/^([[:space:]]*(export[[:space:]]+)?ANTHROPIC_(BASE_URL|AUTH_TOKEN|API_KEY)=)/# paseo-setup 已停用: \1/' "$rc"
+      ok "已处理 ${rc}（备份在同目录 .bak- 文件）"
+    done
+  fi
+  # 本次运行里也清掉，后面的测试才是连官方
+  unset ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY
+  ok "本次安装过程已不再使用中转变量"
+  warn "装完后请关掉终端重新打开一个，新窗口才会彻底不带中转变量。"
+  [ -z "$RC_HITS" ] && info "变量不在常见启动文件里，可能是 CC Switch 或其他工具设置的，请在那里切回官方。"
+  env_relay=0
+fi
+[ "$env_relay" = 1 ] && relay_found=1
 URL=""
 if [ -f "$SETTINGS" ]; then
   URL="$(node -e 'try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write((j.env&&j.env.ANTHROPIC_BASE_URL)||"")}catch(e){}' "$SETTINGS" 2>/dev/null)"
@@ -183,7 +232,7 @@ if ! is_official "$URL"; then
           if (!Object.keys(j.env).length) delete j.env; }
         fs.writeFileSync(f, JSON.stringify(j,null,2)+"\n");
       ' "$SETTINGS" \
-        && { ok "已切回官方。原配置备份在：$BAK"; relay_found=0; } \
+        && { ok "已切回官方。原配置备份在：$BAK"; relay_found=$env_relay; } \
         || bad "自动处理失败（配置文件格式可能有误），请用 CC Switch 或手动修改。"
     fi
   fi
@@ -233,12 +282,12 @@ step "6/7 安装 Paseo"
 if command -v paseo >/dev/null 2>&1; then
   ok "已安装 Paseo"
   if [ "$CHECK_ONLY" = 0 ] && ask_yn "升级到最新版？（新版模型列表更全）" y; then
-    npm install -g @getpaseo/cli@latest ${NPM_REG[@]+"${NPM_REG[@]}"} && ok "已升级"
+    npm_g @getpaseo/cli@latest && ok "已升级"
   fi
 elif [ "$CHECK_ONLY" = 1 ]; then
   bad "没有安装 Paseo"; PROBLEMS=$((PROBLEMS+1))
 else
-  if npm install -g @getpaseo/cli ${NPM_REG[@]+"${NPM_REG[@]}"}; then
+  if npm_g @getpaseo/cli; then
     ok "Paseo 安装完成"
   else
     bad "安装失败"

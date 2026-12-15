@@ -45,8 +45,17 @@ function RefreshPath {
 function NpmInstall($pkg) {
   $args2 = @('install', '-g', $pkg)
   if ($Mirror) { $args2 += '--registry=https://registry.npmmirror.com' }
-  & npm.cmd @args2
-  return ($LASTEXITCODE -eq 0)
+  $out = (& npm.cmd @args2 2>&1 | Out-String)
+  $ok = ($LASTEXITCODE -eq 0)
+  ($out -split "`n" | Where-Object { $_ -notmatch 'install-scripts' } | Select-Object -Last 4) | ForEach-Object { Write-Host $_ }
+  # 新版 npm 默认拦截包自带的安装脚本：识别被拦的包，放行后重装
+  $allow = ([regex]::Matches($out, 'install-scripts\s+(\S+)@\d\S*\s+\(') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) -join ','
+  if ($ok -and $allow) {
+    Info "npm 拦下了安装脚本，放行这些包后重装：$allow"
+    & npm.cmd @args2 --force "--allow-scripts=$allow"
+    $ok = ($LASTEXITCODE -eq 0)
+  }
+  return $ok
 }
 # 带超时运行一条命令，返回输出文字；超时返回 $null
 function RunWithTimeout($cmdline, $workdir, $seconds) {
