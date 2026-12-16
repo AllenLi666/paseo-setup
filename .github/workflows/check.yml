@@ -1,0 +1,18 @@
+name: 脚本检查
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 用 macOS 自带的 bash 3.2 做语法检查
+        run: /bin/bash -n install.sh
+      - name: 变量后不能紧跟中文（bash 3.2 会报 unbound variable）
+        run: |
+          if grep -nE '\$[A-Za-z_][A-Za-z0-9_]*[^ -~[:space:]]' install.sh install.ps1; then
+            echo "上面这些行的变量要改成 \${变量} 写法"; exit 1
+          fi
+      - name: ShellCheck
+        run: brew install shellcheck && shellcheck -S warning -e SC2088,SC2016 install.sh
+      - name: 检查模式试运行
+        run: /bin/bash install.sh --check </dev/null || true

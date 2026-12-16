@@ -105,8 +105,34 @@ if [ "$node_ok" = 0 ]; then
   if [ "$CHECK_ONLY" = 0 ] && command -v brew >/dev/null 2>&1 && ask_yn "用 Homebrew 安装 Node.js？" y; then
     brew install node && node_ok=1 && ok "已安装 Node $(node -v)"
   fi
+  # 没有 Homebrew：下载官方 .pkg 安装包并打开图形安装器（国内镜像优先）
+  if [ "$node_ok" = 0 ] && [ "$CHECK_ONLY" = 0 ] && ask_yn "自动下载 Node.js 官方安装包并打开安装程序？" y; then
+    NODE_VER=""
+    for base in https://npmmirror.com/mirrors/node https://nodejs.org/dist; do
+      NODE_VER="$(curl -fsSL --max-time 15 "$base/index.json" 2>/dev/null | tr '{' '\n' | grep '"lts":"' | head -1 \
+                  | sed -n 's/.*"version":"\(v[0-9.]*\)".*/\1/p')"
+      if [ -n "$NODE_VER" ]; then
+        PKG="/tmp/node-$NODE_VER.pkg"
+        info "下载 Node.js ${NODE_VER}（${base}）…"
+        if curl -fL --progress-bar -o "$PKG" "$base/$NODE_VER/node-$NODE_VER.pkg"; then break; fi
+      fi
+      NODE_VER=""
+    done
+    if [ -n "$NODE_VER" ] && [ -s "$PKG" ]; then
+      open "$PKG"
+      info "已打开安装程序：一路点「继续」→「同意」→「安装」，需要输入开机密码时由机主本人输入。"
+      info "安装完成后回到这里。"
+      pause
+      for d in /usr/local/bin /opt/homebrew/bin; do case ":$PATH:" in *":$d:"*) ;; *) PATH="$d:$PATH" ;; esac; done
+      hash -r
+      if command -v node >/dev/null 2>&1; then ok "已安装 Node $(node -v)"; node_ok=1; PROBLEMS=$((PROBLEMS-1)); fi
+    else
+      bad "下载失败（网络问题）。"
+    fi
+  fi
   if [ "$node_ok" = 0 ]; then
-    info "请先从 https://nodejs.org 下载 LTS 版安装，然后重新运行本脚本。"
+    info "请手动安装：浏览器打开 https://npmmirror.com/mirrors/node/latest-v24.x/ （或 https://nodejs.org ），"
+    info "下载以 .pkg 结尾的文件，双击安装；然后关掉终端（⌘+Q）重新打开，再运行本脚本。"
     [ "$CHECK_ONLY" = 0 ] && exit 1
   fi
 fi
@@ -264,7 +290,9 @@ if [ "$claude_ok" = 0 ]; then
     info "1) 马上会打开 Claude Code。看到主题选择时选 Light mode 或 Auto，回车。"
     info "2) 选择登录方式时，选 ${B}Claude account with subscription${N}（Pro/Max 订阅），"
     info "   ${R}不要${N}选 Anthropic Console（那是按 API 用量另外计费）。"
-    info "3) 浏览器里由账号本人点授权。"
+    info "3) 浏览器里由账号本人登录并点授权。"
+    info "   浏览器没自动打开：在终端按 c 复制链接，粘贴到浏览器打开；"
+    info "   授权后网页给出一串授权码，复制回终端粘贴、回车（授权码不要发给别人）。"
     info "4) 「Use Claude Code's terminal setup?」选 2（No），否则要重启终端。"
     info "5) 进入主界面后，左上角应显示「Claude Pro」或「Claude Max」。"
     info "   如果显示「API Usage Billing」，输入 /logout，再输入 /login 重新选订阅账号。"
@@ -297,7 +325,10 @@ elif ask_yn "也要在手机上用 GPT 模型吗？（需要 ChatGPT Plus/Pro �
     info "2) 浏览器里由账号本人登录并授权。"
     info "3) 进入 Codex 主界面后，按 Ctrl+C 退出，脚本会继续。"
     pause
-    if [ -t 0 ]; then (cd "$HOME/paseo-test" && codex) || true
+    hash -r
+    if ! command -v codex >/dev/null 2>&1; then
+      warn "找不到 codex 命令。请关掉终端重新打开，运行 codex 完成登录。"
+    elif [ -t 0 ]; then (cd "$HOME/paseo-test" && codex) || true
     else (cd "$HOME/paseo-test" && codex </dev/tty) || true; fi
   else
     bad "Codex 安装失败，可以之后手动运行：npm install -g @openai/codex"
@@ -344,7 +375,10 @@ cat <<EOF
 
 ${B}接下来：手机配对${N}
   1. 手机安装 ${B}Paseo${N} App（App Store / 应用商店搜索 Paseo）。
-  2. 下面启动 Paseo 后，问是否启用 relay 时选 ${B}yes${N}，终端会出现二维码。
+  2. 下面启动 Paseo 后：
+     • 问「Enable voice features?」（语音功能，会下载几百 MB 模型）→ 一般选 ${B}No${N}，以后可再开；
+     • 问是否启用 relay → 选 ${B}yes${N}，终端会出现二维码。
+     扫码前先用手机浏览器打开 https://relay.paseo.sh ，看到 not found 才算手机网络通。
   3. 用 ${B}本人${N} 的手机 App 扫码 → 点「连接」。
      点了没反应 = 手机连不上 relay.paseo.sh，把手机代理切到全局模式再扫。
   4. App 首页「添加 project」→ 选 paseo-test → 选模型（如 Opus 5.5）→ 发一句：

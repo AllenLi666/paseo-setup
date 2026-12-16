@@ -2,7 +2,7 @@
 #  Paseo 一键安装（Windows 版）：用手机远程指挥电脑上的 Claude Code / Codex
 #
 #  用法（在「Windows PowerShell」里粘贴运行，不需要管理员）：
-#    [Net.ServicePointManager]::SecurityProtocol='Tls12'; irm https://raw.githubusercontent.com/AllenLi666/paseo-setup/main/install.ps1 | iex
+#    [Net.ServicePointManager]::SecurityProtocol='Tls12'; & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AllenLi666/paseo-setup/main/install.ps1))) -Mirror
 #
 #  带参数运行：
 #    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AllenLi666/paseo-setup/main/install.ps1))) -Check
@@ -242,7 +242,10 @@ if (-not $claudeOk) {
     Info "1) 马上会打开 Claude Code。看到主题选择时，按方向键选好后回车。"
     Info "2) 选择登录方式时，选「Claude account with subscription」（Pro/Max 订阅），"
     Info "   不要选 Anthropic Console（那是按 API 用量另外计费）。"
-    Info "3) 浏览器里由账号本人点授权。"
+    Info "3) 浏览器里由账号本人登录并点授权。"
+    Info "   浏览器没自动打开：在窗口里按 c 复制链接，粘贴到浏览器打开；"
+    Info "   授权后网页给出一串授权码，复制回窗口粘贴、回车（授权码不要发给别人）。"
+    Info "   出现「Use Claude Code's terminal setup?」时选 2（No）。"
     Info "4) 进入主界面后，左上角应显示「Claude Pro」或「Claude Max」。"
     Info "   如果显示「API Usage Billing」，输入 /logout，再输入 /login 重新选订阅账号。"
     Info "5) 确认无误后，按两次 Ctrl+C 退出，脚本会继续。"
@@ -311,7 +314,10 @@ Write-Host @"
 
 接下来：手机配对
   1. 手机安装 Paseo App（App Store / 应用商店搜索 Paseo）。
-  2. 下面启动 Paseo 后，问是否启用 relay 时选 yes，窗口里会出现二维码。
+  2. 下面启动 Paseo 后：
+     • 问「Enable voice features?」（语音功能，会下载几百 MB 模型）→ 一般选 No，以后可再开；
+     • 问是否启用 relay → 选 yes，窗口里会出现二维码。
+     扫码前先用手机浏览器打开 https://relay.paseo.sh ，看到 not found 才算手机网络通。
   3. 用本人的手机 App 扫码 → 点「连接」。
      点了没反应 = 手机连不上 relay.paseo.sh，把手机代理切到全局模式再扫。
   4. App 首页「添加 project」→ 选 paseo-test → 选模型（如 Opus 5.5）→ 发一句：
